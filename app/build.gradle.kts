@@ -12,8 +12,19 @@ android {
         applicationId = "labs.hongducdev.magickit"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 2
+        versionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "0.1.1"
+
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"https://github.com/Hong-Duc-Dev-Labs/magickit/releases/latest/download/update.json\"",
+        )
+        buildConfigField(
+            "String",
+            "GITHUB_RELEASES_API_URL",
+            "\"https://api.github.com/repos/Hong-Duc-Dev-Labs/magickit/releases/latest\"",
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -21,9 +32,22 @@ android {
         }
     }
 
+    signingConfigs {
+        val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")
+        if (!releaseStoreFile.isNullOrBlank() && file(releaseStoreFile).isFile) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -42,6 +66,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -52,6 +77,10 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-protocol"))
+    implementation(project(":discovery-android"))
+    implementation(project(":service-android"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -76,5 +105,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation("org.json:json:20240303")
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

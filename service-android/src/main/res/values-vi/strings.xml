@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="receiver_notification_channel_name">Dịch vụ nhận Quick Share</string>
+    <string name="receiver_notification_channel_description">Trạng thái chạy nền khi đang lắng nghe yêu cầu Quick Share</string>
+    <string name="receiver_notification_title">Quick Share đang bật</string>
+    <string name="receiver_notification_text">Đang sẵn sàng nhận tệp lân cận…</string>
+    <string name="receiver_notification_text_with_ssid">Đang chờ nhận qua Wi-Fi \"%1$s\"</string>
+    <string name="receiver_notification_text_unknown_ssid">Đang chờ nhận trên mạng Wi-Fi này</string>
+
+    <string name="consent_notification_channel_name">Yêu cầu nhận tệp Quick Share</string>
+    <string name="consent_notification_channel_description">Thông báo nổi khi thiết bị khác gửi tệp cho bạn</string>
+    <string name="consent_notification_title_with_name">%1$s muốn chia sẻ</string>
+    <string name="consent_notification_title_unknown_sender">Thiết bị lân cận muốn chia sẻ</string>
+    <string name="consent_notification_summary_n_items" tools:ignore="PluralsCandidate">%1$d mục (%2$s)</string>
+    <string name="consent_notification_summary_no_items">không có mục nào</string>
+    <string name="consent_notification_summary_kinds_with_size">%1$s (%2$s)</string>
+    <string name="consent_notification_segment_files" tools:ignore="PluralsCandidate">%1$d tệp</string>
+    <string name="consent_notification_segment_urls" tools:ignore="PluralsCandidate">%1$d liên kết</string>
+    <string name="consent_notification_segment_addresses" tools:ignore="PluralsCandidate">%1$d địa chỉ</string>
+    <string name="consent_notification_segment_phone_numbers" tools:ignore="PluralsCandidate">%1$d số điện thoại</string>
+    <string name="consent_notification_segment_texts" tools:ignore="PluralsCandidate">%1$d văn bản</string>
+    <string name="consent_notification_segment_photos" tools:ignore="PluralsCandidate">%1$d ảnh</string>
+    <string name="consent_notification_segment_videos" tools:ignore="PluralsCandidate">%1$d video</string>
+    <string name="consent_notification_pin_label">MÃ PIN</string>
+    <string name="consent_notification_filelist_item">%1$s · %2$s</string>
+    <string name="consent_notification_filelist_more" tools:ignore="PluralsCandidate">…và %1$d mục khác</string>
+    <string name="consent_notification_summary_folder" tools:ignore="PluralsCandidate">Thư mục \"%1$s\" (%2$d tệp, %3$s)</string>
+    <string name="consent_notification_action_accept">Chấp nhận</string>
+    <string name="consent_notification_action_reject">Từ chối</string>
+
+    <string name="transfer_progress_channel_name">Tiến trình nhận Quick Share</string>
+    <string name="transfer_progress_channel_description">Hiển thị tiến độ khi đang nhận tệp qua Quick Share</string>
+    <string name="transfer_progress_title_with_name">Đang nhận từ %1$s</string>
+    <string name="transfer_progress_title_unknown_sender">Đang nhận tệp</string>
+    <string name="transfer_progress_body_size">%1$s / %2$s</string>
+    <string name="transfer_progress_body_rate">%1$s/s</string>
+    <string name="transfer_progress_body_eta">Còn %1$s</string>
+    <string name="transfer_progress_duration_few_seconds">dưới 1 giây</string>
+    <string name="transfer_progress_duration_seconds" tools:ignore="PluralsCandidate">%1$d giây</string>
+    <string name="transfer_progress_duration_about_minutes" tools:ignore="PluralsCandidate">khoảng %1$d phút</string>
+    <string name="transfer_progress_duration_about_hours" tools:ignore="PluralsCandidate">khoảng %1$d giờ</string>
+    <string name="transfer_progress_action_cancel">Hủy</string>
+</resources>

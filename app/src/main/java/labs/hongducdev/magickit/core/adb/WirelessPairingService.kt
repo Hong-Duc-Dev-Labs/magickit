@@ -183,11 +183,20 @@ class WirelessPairingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
+            .setColor(0xFF4F8CFF.toInt())
             .setContentTitle("MagicKit đang tìm dịch vụ ghép nối")
             .setContentText("Mở Gỡ lỗi không dây → Ghép nối bằng mã ghép nối")
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addExtras(
+                android.os.Bundle().apply {
+                    putBoolean("android.requestPromotedOngoing", true)
+                    putCharSequence("android.shortCriticalText", "ADB Pair")
+                },
+            )
             .addAction(0, "Hủy", stopIntent)
             .build()
     }
@@ -216,11 +225,19 @@ class WirelessPairingService : Service() {
         ).addRemoteInput(remoteInput).build()
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
+            .setColor(0xFF4F8CFF.toInt())
             .setContentTitle("Đã tìm thấy cổng ghép nối ($port)")
             .setContentText("Chạm 'Nhập mã ghép nối' và điền 6 chữ số")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addExtras(
+                android.os.Bundle().apply {
+                    putBoolean("android.requestPromotedOngoing", true)
+                    putCharSequence("android.shortCriticalText", "Nhập mã")
+                },
+            )
             .addAction(action)
             .build()
 
@@ -229,12 +246,21 @@ class WirelessPairingService : Service() {
 
     private fun updateForegroundStatus(message: String) {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
+            .setColor(0xFF4F8CFF.toInt())
             .setContentTitle("MagicKit Wireless ADB")
             .setContentText(message)
             .setProgress(0, 0, true)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addExtras(
+                android.os.Bundle().apply {
+                    putBoolean("android.requestPromotedOngoing", true)
+                    putCharSequence("android.shortCriticalText", "Đang ghép")
+                },
+            )
             .build()
         getSystemService(NotificationManager::class.java).notify(FOREGROUND_NOTIFICATION_ID, notification)
     }
@@ -243,16 +269,15 @@ class WirelessPairingService : Service() {
     private fun postResultNotification(title: String, message: String, success: Boolean) {
         val openIntent = openAppPendingIntent(success, message)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(
-                if (success) android.R.drawable.stat_sys_download_done
-                else android.R.drawable.stat_notify_error,
-            )
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
+            .setColor(0xFF4F8CFF.toInt())
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(0, "Mở MagicKit", openIntent)
             .build()
         getSystemService(NotificationManager::class.java).notify(RESULT_NOTIFICATION_ID, notification)

@@ -88,8 +88,14 @@ class NavBarOverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        ensureChannel()
-        startForegroundCompat(buildNotification())
+        val ephemeralFgs = intent?.getBooleanExtra(EXTRA_EPHEMERAL_FGS, false) == true
+        if (ephemeralFgs) {
+            ensureChannel()
+            startForegroundCompat(buildNotification())
+        } else {
+            // Remove legacy foreground-service channels so MagicKit notification settings stay clean.
+            cleanupLegacyChannels()
+        }
         instance = this
         _isRunning.value = true
 
@@ -100,6 +106,9 @@ class NavBarOverlayService : Service() {
                 HapticUtil.hapticMode.value = settings.hapticMode
                 glowView?.setPalette(settings.glowPalette)
                 syncTouchBar(settings)
+                if (ephemeralFgs) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                }
             }
         }
 
@@ -296,8 +305,17 @@ class NavBarOverlayService : Service() {
         touchBarView = null
     }
 
+    private fun cleanupLegacyChannels() {
+        val mgr = getSystemService(NotificationManager::class.java) ?: return
+        mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID_V2)
+        mgr.deleteNotificationChannel(CHANNEL_ID)
+    }
+
     private fun ensureChannel() {
         val mgr = getSystemService(NotificationManager::class.java)
+        mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID_V2)
         if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
@@ -306,6 +324,8 @@ class NavBarOverlayService : Service() {
             ).apply {
                 description = "Giữ thanh điều hướng để mở Google (không dùng Trợ năng)"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             }
             mgr.createNotificationChannel(ch)
         }
@@ -325,7 +345,7 @@ class NavBarOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_search)
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
             .setContentTitle("MagicKit · Giữ thanh điều hướng đang bật")
             .setContentText("Giữ mép dưới để mở Google · Không dùng Trợ năng")
             .setOngoing(true)
@@ -347,9 +367,12 @@ class NavBarOverlayService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "magickit_nav_overlay"
+        private const val CHANNEL_ID = "magickit_nav_overlay_v3"
+        private const val LEGACY_CHANNEL_ID = "magickit_nav_overlay"
+        private const val LEGACY_CHANNEL_ID_V2 = "magickit_nav_overlay_v2"
         private const val NOTIFICATION_ID = 4105
         private const val ACTION_STOP = "labs.hongducdev.magickit.ACTION_STOP_NAV_OVERLAY"
+        private const val EXTRA_EPHEMERAL_FGS = "extra_ephemeral_fgs"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -359,7 +382,15 @@ class NavBarOverlayService : Service() {
 
         fun start(context: Context) {
             if (!Settings.canDrawOverlays(context)) return
-            context.startForegroundService(Intent(context, NavBarOverlayService::class.java))
+            val intent = Intent(context, NavBarOverlayService::class.java)
+            runCatching {
+                context.startService(intent)
+            }.onFailure {
+                // Background start (e.g. BOOT_COMPLETED) requires FGS; service immediately
+                // detaches the notification once the overlay window is attached.
+                intent.putExtra(EXTRA_EPHEMERAL_FGS, true)
+                context.startForegroundService(intent)
+            }
         }
 
         fun stop(context: Context) {

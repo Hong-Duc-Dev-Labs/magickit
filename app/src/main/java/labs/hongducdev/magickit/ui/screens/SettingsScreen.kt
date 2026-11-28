@@ -10,18 +10,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import labs.hongducdev.magickit.BuildConfig
 import labs.hongducdev.magickit.core.honor.GlowPalette
 import labs.hongducdev.magickit.core.honor.TriggerMode
 import labs.hongducdev.magickit.ui.MagicKitUiState
@@ -33,6 +44,7 @@ import labs.hongducdev.magickit.ui.core.containers.RoundedCardContainer
 import labs.hongducdev.magickit.ui.core.pickers.SegmentedPicker
 import labs.hongducdev.magickit.ui.core.sliders.ExpressiveSlider
 import labs.hongducdev.magickit.utils.AppHapticMode
+import labs.hongducdev.magickit.utils.PermissionAndPowerHelper
 import kotlin.math.roundToInt
 
 @Composable
@@ -44,14 +56,31 @@ fun SettingsScreen(
     onTriggerModeChange: (TriggerMode) -> Unit,
     onHapticsEnabledChange: (Boolean) -> Unit,
     onHapticModeChange: (AppHapticMode) -> Unit,
-    onOpenAppDetails: () -> Unit,
+    onOpenPermissionStarter: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
+    updateStatusText: String? = null,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdate: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val headerState = rememberPullTitleHeaderState()
     val listState = rememberLazyListState()
     val settings = uiState.settings
+
+    var permissionSnapshot by remember { mutableStateOf(PermissionAndPowerHelper.readSnapshot(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionSnapshot = PermissionAndPowerHelper.readSnapshot(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val readiness = permissionSnapshot.readinessSummary(magicOsLaunchConfirmed = settings.magicOsLaunchConfirmed)
 
     LazyColumn(
         state = listState,
@@ -149,10 +178,15 @@ fun SettingsScreen(
         item {
             RoundedCardContainer(title = "Hệ thống MagicOS") {
                 SettingsItem(
-                    title = "Chống MagicOS giết chạy nền",
-                    description = "Mở Thông tin ứng dụng → Pin → Khởi chạy ứng dụng → Quản lý thủ công",
-                    icon = Icons.Rounded.BatteryChargingFull,
-                    onClick = onOpenAppDetails,
+                    title = "Trình hướng dẫn cấp quyền",
+                    description = "Kiểm tra & cấp đầy đủ quyền lớp phủ, pin, thông báo, Micro, Quick Share và cài cập nhật",
+                    icon = Icons.Rounded.Shield,
+                    valueText = if (readiness.isFullyReady) {
+                        "Đủ quyền"
+                    } else {
+                        "${readiness.completedCount}/${readiness.totalCount} mục"
+                    },
+                    onClick = onOpenPermissionStarter,
                 )
                 SettingsItem(
                     title = "Mở Tùy chọn nhà phát triển",
@@ -160,8 +194,22 @@ fun SettingsScreen(
                     icon = Icons.Rounded.DeveloperMode,
                     onClick = onOpenDeveloperOptions,
                 )
+            }
+        }
+
+        item {
+            RoundedCardContainer(title = "Ứng dụng & Cập nhật") {
                 SettingsItem(
-                    title = "MagicKit v0.1.0",
+                    title = "Kiểm tra cập nhật",
+                    description = updateStatusText ?: "Tải bản phát hành mới từ GitHub kèm kiểm tra SHA-256 an toàn",
+                    icon = Icons.Rounded.SystemUpdate,
+                    valueText = if (isCheckingUpdate) "Đang kiểm tra..." else "v${BuildConfig.VERSION_NAME}",
+                    onClick = {
+                        if (!isCheckingUpdate) onCheckForUpdate()
+                    },
+                )
+                SettingsItem(
+                    title = "MagicKit v${BuildConfig.VERSION_NAME}",
                     description = "labs.hongducdev.magickit · Google Sans Flex (OFL) · libadb-android · Conscrypt",
                     icon = Icons.Rounded.Info,
                     showChevron = false,

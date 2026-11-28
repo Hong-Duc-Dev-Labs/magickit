@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,12 @@ data class MagicKitSettings(
     val triggerMode: TriggerMode = TriggerMode.CIRCLE_TO_SEARCH,
     val hapticsEnabled: Boolean = true,
     val hapticMode: AppHapticMode = AppHapticMode.ENABLED,
+    val onboardingCompleted: Boolean = false,
+    val magicOsLaunchConfirmed: Boolean = false,
+    val lastUpdateCheckEpochMs: Long = 0L,
+    val skippedUpdateVersionCode: Int = 0,
+    val skippedUpdateVersionName: String = "",
+    val pendingUpdateManifestJson: String = "",
 )
 
 class MagicKitPreferences(private val context: Context) {
@@ -42,6 +49,12 @@ class MagicKitPreferences(private val context: Context) {
             hapticsEnabled = prefs[KEY_HAPTICS_ENABLED] ?: true,
             hapticMode = prefs[KEY_HAPTIC_MODE]?.let { runCatching { AppHapticMode.valueOf(it) }.getOrNull() }
                 ?: AppHapticMode.ENABLED,
+            onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
+            magicOsLaunchConfirmed = prefs[KEY_MAGICOS_LAUNCH_CONFIRMED] ?: false,
+            lastUpdateCheckEpochMs = prefs[KEY_LAST_UPDATE_CHECK_MS] ?: 0L,
+            skippedUpdateVersionCode = prefs[KEY_SKIPPED_UPDATE_VERSION_CODE] ?: 0,
+            skippedUpdateVersionName = prefs[KEY_SKIPPED_UPDATE_VERSION_NAME] ?: "",
+            pendingUpdateManifestJson = prefs[KEY_PENDING_UPDATE_MANIFEST_JSON] ?: "",
         )
     }
 
@@ -77,6 +90,29 @@ class MagicKitPreferences(private val context: Context) {
         context.magicKitDataStore.edit { it[KEY_HAPTIC_MODE] = mode.name }
     }
 
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.magicKitDataStore.edit { it[KEY_ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setMagicOsLaunchConfirmed(confirmed: Boolean) {
+        context.magicKitDataStore.edit { it[KEY_MAGICOS_LAUNCH_CONFIRMED] = confirmed }
+    }
+
+    suspend fun setLastUpdateCheckEpochMs(epochMs: Long) {
+        context.magicKitDataStore.edit { it[KEY_LAST_UPDATE_CHECK_MS] = epochMs }
+    }
+
+    suspend fun setSkippedUpdate(versionCode: Int, versionName: String) {
+        context.magicKitDataStore.edit {
+            it[KEY_SKIPPED_UPDATE_VERSION_CODE] = versionCode
+            it[KEY_SKIPPED_UPDATE_VERSION_NAME] = versionName
+        }
+    }
+
+    suspend fun setPendingUpdateManifestJson(rawJson: String) {
+        context.magicKitDataStore.edit { it[KEY_PENDING_UPDATE_MANIFEST_JSON] = rawJson }
+    }
+
     companion object {
         private val KEY_NAV_HOLD_ENABLED = booleanPreferencesKey("nav_hold_enabled")
         private val KEY_OK_GOOGLE_ENABLED = booleanPreferencesKey("ok_google_enabled")
@@ -87,5 +123,11 @@ class MagicKitPreferences(private val context: Context) {
         private val KEY_TRIGGER_MODE = stringPreferencesKey("trigger_mode")
         private val KEY_HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         private val KEY_HAPTIC_MODE = stringPreferencesKey("haptic_mode")
+        private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        private val KEY_MAGICOS_LAUNCH_CONFIRMED = booleanPreferencesKey("magicos_launch_confirmed")
+        private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        private val KEY_SKIPPED_UPDATE_VERSION_CODE = intPreferencesKey("skipped_update_version_code")
+        private val KEY_SKIPPED_UPDATE_VERSION_NAME = stringPreferencesKey("skipped_update_version_name")
+        private val KEY_PENDING_UPDATE_MANIFEST_JSON = stringPreferencesKey("pending_update_manifest_json")
     }
 }

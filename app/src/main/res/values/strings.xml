@@ -2,4 +2,6 @@
     <string name="app_name">MagicKit</string>
     <string name="accessibility_service_description">Cho phép giữ thanh điều hướng để mở Google Circle to Search với hiệu ứng ánh sáng kiểu YOYO.</string>
     <string name="tile_circle_search_label">Circle to Search</string>
+    <string name="quick_share_send_label">Quick Share (MagicKit)</string>
+    <string name="tile_quick_share_label">Quick Share</string>
 </resources>

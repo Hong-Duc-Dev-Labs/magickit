@@ -28,11 +28,13 @@ import labs.hongducdev.magickit.service.NavBarOverlayService
 import labs.hongducdev.magickit.service.OkGoogleVoiceService
 import labs.hongducdev.magickit.utils.AppHapticMode
 import labs.hongducdev.magickit.utils.HapticUtil
+import labs.hongducdev.magickit.utils.PermissionAndPowerHelper
 
 data class MagicKitUiState(
     val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
     val systemState: HonorSystemState = HonorSystemState(),
     val settings: MagicKitSettings = MagicKitSettings(),
+    val settingsLoaded: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val isNavOverlayRunning: Boolean = false,
     val hasAudioPermission: Boolean = false,
@@ -77,6 +79,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
             adbState = adbSt,
             systemState = sysSt,
             settings = set,
+            settingsLoaded = true,
             hasOverlayPermission = svc.hasOverlayPermission,
             isNavOverlayRunning = svc.isNavOverlayRunning,
             hasAudioPermission = svc.hasAudioPermission,
@@ -336,15 +339,16 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     fun setTriggerMode(m: TriggerMode) = viewModelScope.launch { prefs.setTriggerMode(m) }
     fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setHapticsEnabled(enabled) }
     fun setHapticMode(mode: AppHapticMode) = viewModelScope.launch { prefs.setHapticMode(mode) }
+    fun setOnboardingCompleted(completed: Boolean) = viewModelScope.launch { prefs.setOnboardingCompleted(completed) }
+    fun setMagicOsLaunchConfirmed(confirmed: Boolean) = viewModelScope.launch { prefs.setMagicOsLaunchConfirmed(confirmed) }
+    fun setLastUpdateCheckEpochMs(epochMs: Long) = viewModelScope.launch { prefs.setLastUpdateCheckEpochMs(epochMs) }
+    fun setSkippedUpdate(versionCode: Int, versionName: String) =
+        viewModelScope.launch { prefs.setSkippedUpdate(versionCode, versionName) }
+    fun setPendingUpdateManifestJson(rawJson: String) =
+        viewModelScope.launch { prefs.setPendingUpdateManifestJson(rawJson) }
 
     fun openOverlayPermissionSettings() {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${appContext.packageName}"),
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { appContext.startActivity(intent) }
+        PermissionAndPowerHelper.openOverlayPermissionSettings(appContext)
     }
 
     fun openDeveloperOptions() {
@@ -359,38 +363,8 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openAppDetailsSettings() {
-        val pkg = appContext.packageName
-        val honorIntents = listOf(
-            Intent().setClassName(
-                "com.hihonor.systemmanager",
-                "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
-            ),
-            Intent().setClassName(
-                "com.hihonor.systemmanager",
-                "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity",
-            ),
-            Intent().setClassName(
-                "com.hihonor.systemmanager",
-                "com.hihonor.systemmanager.optimize.process.ProtectActivity",
-            ),
-            Intent().setClassName(
-                "com.huawei.systemmanager",
-                "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
-            ),
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", pkg, null)
-            },
-        )
-        honorIntents.any { intent ->
-            intent.putExtra("packageName", pkg)
-            intent.putExtra("packagename", pkg)
-            intent.putExtra("extra_pkgname", pkg)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching {
-                appContext.startActivity(intent)
-                true
-            }.getOrDefault(false)
-        }
+        PermissionAndPowerHelper.openHonorAppLaunchSettings(appContext)
+        setMagicOsLaunchConfirmed(true)
     }
 
     private fun runBusy(block: suspend () -> Unit) {

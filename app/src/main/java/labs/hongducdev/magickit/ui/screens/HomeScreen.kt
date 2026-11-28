@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PhonelinkSetup
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
@@ -239,13 +238,6 @@ fun HomeScreen(
                     description = "Mở thẳng Google Assistant / Gemini ở chế độ nghe giọng nói",
                     icon = Icons.Rounded.Mic,
                     onClick = onTriggerOkGoogleNow,
-                )
-                SettingsItem(
-                    title = "Quyền hiển thị trên ứng dụng khác",
-                    description = "Thay thế hoàn toàn Trợ năng để không bị app ngân hàng chặn",
-                    icon = Icons.Rounded.PhonelinkSetup,
-                    valueText = if (uiState.hasOverlayPermission) "Đã cấp quyền" else "Chưa cấp",
-                    onClick = onOpenOverlayPermission,
                 )
                 SettingsItem(
                     title = "Khôi phục mặc định Honor",

@@ -23,3 +23,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "MagicKit"
 include(":app")
+include(":core-protocol")
+include(":discovery-android")
+include(":service-android")

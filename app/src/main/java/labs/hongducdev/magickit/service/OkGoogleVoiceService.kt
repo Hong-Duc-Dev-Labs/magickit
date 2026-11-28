@@ -445,6 +445,8 @@ class OkGoogleVoiceService : Service() {
 
     private fun ensureChannel() {
         val mgr = getSystemService(NotificationManager::class.java)
+        mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID_V2)
         if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
@@ -453,6 +455,8 @@ class OkGoogleVoiceService : Service() {
             ).apply {
                 description = "Lắng nghe khẩu lệnh Ok Google / Hey Google offline (Vosk)"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             }
             mgr.createNotificationChannel(ch)
         }
@@ -472,7 +476,7 @@ class OkGoogleVoiceService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
             .setContentTitle("MagicKit · Đang nghe \"Ok Google\"")
             .setContentText("Nói \"Ok Google\" hoặc \"Hey Google\" (offline, không tiếng bíp)")
             .setOngoing(true)
@@ -494,7 +498,9 @@ class OkGoogleVoiceService : Service() {
 
     companion object {
         private const val TAG = "MagicKitOkGoogle"
-        private const val CHANNEL_ID = "magickit_ok_google"
+        private const val CHANNEL_ID = "magickit_ok_google_v3"
+        private const val LEGACY_CHANNEL_ID = "magickit_ok_google"
+        private const val LEGACY_CHANNEL_ID_V2 = "magickit_ok_google_v2"
         private const val NOTIFICATION_ID = 4106
         private const val SAMPLE_RATE = 16_000f
         private const val DEFAULT_SENSITIVITY = 45
