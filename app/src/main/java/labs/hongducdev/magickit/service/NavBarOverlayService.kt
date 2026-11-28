@@ -1,0 +1,375 @@
+package labs.hongducdev.magickit.service
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import labs.hongducdev.magickit.MainActivity
+import labs.hongducdev.magickit.core.adb.LocalAdbManager
+import labs.hongducdev.magickit.core.honor.CircleToSearchTrigger
+import labs.hongducdev.magickit.data.MagicKitPreferences
+import labs.hongducdev.magickit.data.MagicKitSettings
+import labs.hongducdev.magickit.utils.HapticUtil
+import kotlin.math.abs
+
+/**
+ * Banking-app-safe navigation bar hold overlay service using SYSTEM_ALERT_WINDOW
+ * (ZERO AccessibilityService — avoids banking apps blocking Accessibility).
+ * Holding the bottom pill plays the YOYO-style AGSL glow + haptics and launches Google Lens / Gemini.
+ */
+class NavBarOverlayService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private lateinit var windowManager: WindowManager
+    private lateinit var prefs: MagicKitPreferences
+    private lateinit var trigger: CircleToSearchTrigger
+
+    private var currentSettings = MagicKitSettings()
+    private var touchBarView: View? = null
+    private var glowView: YoyoGlowOverlayView? = null
+    private var isGlowAttached = false
+
+    private var downX = 0f
+    private var downY = 0f
+    private var holdTriggered = false
+    private var holdPending = false
+    private var holdRunnable: Runnable? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WindowManager::class.java)
+        prefs = MagicKitPreferences(applicationContext)
+        trigger = CircleToSearchTrigger(applicationContext, LocalAdbManager.getInstance(applicationContext))
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        ensureChannel()
+        startForegroundCompat(buildNotification())
+        instance = this
+        _isRunning.value = true
+
+        scope.launch {
+            prefs.settingsFlow.collect { settings ->
+                currentSettings = settings
+                HapticUtil.isAppHapticsEnabled.value = settings.hapticsEnabled
+                HapticUtil.hapticMode.value = settings.hapticMode
+                glowView?.setPalette(settings.glowPalette)
+                syncTouchBar(settings)
+            }
+        }
+
+        return START_STICKY
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        mainHandler.post {
+            syncTouchBar(currentSettings)
+        }
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun syncTouchBar(settings: MagicKitSettings) {
+        val density = resources.displayMetrics.density
+        val widthPx = (settings.barWidthDp.coerceIn(60, 240) * density).toInt()
+        // NavigationBar0 sits above APPLICATION_OVERLAY in Z-order and eats touches in its bottom inset.
+        // Anchor our 24dp touch strip flush on top of the system nav bar inset so thumb holds on the
+        // nav bar hit a full 22-24dp active zone while bottom-edge Home swipes remain untouched.
+        val navBarHeightPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.windowInsets
+                .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+        } else {
+            (22 * density).toInt()
+        }
+        val heightPx = (settings.barHeightDp.coerceAtLeast(24) * density).toInt()
+
+        val params = WindowManager.LayoutParams(
+            widthPx,
+            heightPx,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = (navBarHeightPx - (2 * density).toInt()).coerceAtLeast(0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+            }
+        }
+
+        val existing = touchBarView
+        if (existing != null) {
+            runCatching { windowManager.updateViewLayout(existing, params) }
+            return
+        }
+
+        val slop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        val bar = View(this).apply {
+            // Virtually invisible (alpha 1/255) so it never shows on screen while still receiving holds
+            setBackgroundColor(Color.argb(1, 0, 0, 0))
+            setOnTouchListener { v, event ->
+                handleBarTouch(v, event, slop)
+            }
+        }
+        runCatching {
+            windowManager.addView(bar, params)
+            touchBarView = bar
+        }
+    }
+
+    private fun handleBarTouch(view: View, event: MotionEvent, touchSlop: Float): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                holdTriggered = false
+                holdPending = true
+                HapticUtil.performLightHaptic(view)
+                // Pre-warm Google App while the user is holding so Circle to Search opens instantly
+                CircleToSearchTrigger.warmUpGoogleApp(applicationContext)
+                showGlow(currentSettings.holdDurationMs.toLong())
+
+                val runnable = Runnable {
+                    if (!holdPending) return@Runnable
+                    holdPending = false
+                    holdTriggered = true
+                    HapticUtil.performHeavyHaptic(view)
+                    fireGoogleTrigger()
+                }
+                holdRunnable = runnable
+                mainHandler.postDelayed(runnable, currentSettings.holdDurationMs.toLong())
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (holdPending) {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (abs(dx) > touchSlop * 1.8f || abs(dy) > touchSlop * 1.4f) {
+                        cancelPendingHold()
+                    }
+                }
+                return true
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (holdPending && !holdTriggered) {
+                    cancelPendingHold()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun cancelPendingHold() {
+        holdPending = false
+        holdRunnable?.let { mainHandler.removeCallbacks(it) }
+        holdRunnable = null
+        glowView?.cancelGlow { detachGlow() }
+    }
+
+    private fun showGlow(durationMs: Long) {
+        val view = glowView ?: YoyoGlowOverlayView(this).also {
+            it.setPalette(currentSettings.glowPalette)
+            glowView = it
+        }
+        if (!isGlowAttached) {
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                }
+            }
+            runCatching {
+                windowManager.addView(view, params)
+                isGlowAttached = true
+            }
+        }
+        view.startHoldProgress(durationMs)
+    }
+
+    private fun detachGlow() {
+        val view = glowView ?: return
+        if (isGlowAttached) {
+            runCatching { windowManager.removeView(view) }
+            isGlowAttached = false
+        }
+    }
+
+    private fun fireGoogleTrigger() {
+        scope.launch {
+            // Temporarily hide touch bar & detach glow so Circle to Search sees a clean screen
+            touchBarView?.visibility = View.INVISIBLE
+            glowView?.playTriggerBurst { detachGlow() }
+            try {
+                trigger.trigger(currentSettings.triggerMode)
+            } finally {
+                mainHandler.postDelayed({ touchBarView?.visibility = View.VISIBLE }, 900L)
+            }
+        }
+    }
+
+    fun triggerFromExternal(playGlow: Boolean = true) {
+        if (playGlow) {
+            showGlow(260L)
+            mainHandler.postDelayed({ fireGoogleTrigger() }, 240L)
+        } else {
+            fireGoogleTrigger()
+        }
+    }
+
+    private fun removeTouchBar() {
+        touchBarView?.let { runCatching { windowManager.removeView(it) } }
+        touchBarView = null
+    }
+
+    private fun ensureChannel() {
+        val mgr = getSystemService(NotificationManager::class.java)
+        if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
+            val ch = NotificationChannel(
+                CHANNEL_ID,
+                "Cử chỉ thanh điều hướng MagicKit",
+                NotificationManager.IMPORTANCE_MIN,
+            ).apply {
+                description = "Giữ thanh điều hướng để mở Google (không dùng Trợ năng)"
+                setShowBadge(false)
+            }
+            mgr.createNotificationChannel(ch)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this,
+            10,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopAction = PendingIntent.getService(
+            this,
+            11,
+            Intent(this, NavBarOverlayService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_search)
+            .setContentTitle("MagicKit · Giữ thanh điều hướng đang bật")
+            .setContentText("Giữ mép dưới để mở Google · Không dùng Trợ năng")
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(openApp)
+            .addAction(0, "Tạm tắt", stopAction)
+            .build()
+    }
+
+    override fun onDestroy() {
+        holdRunnable?.let { mainHandler.removeCallbacks(it) }
+        removeTouchBar()
+        detachGlow()
+        scope.cancel()
+        if (instance === this) instance = null
+        _isRunning.value = false
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "magickit_nav_overlay"
+        private const val NOTIFICATION_ID = 4105
+        private const val ACTION_STOP = "labs.hongducdev.magickit.ACTION_STOP_NAV_OVERLAY"
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+        @Volatile
+        private var instance: NavBarOverlayService? = null
+
+        fun start(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            context.startForegroundService(Intent(context, NavBarOverlayService::class.java))
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, NavBarOverlayService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun triggerNow(playGlow: Boolean = true): Boolean {
+            val svc = instance ?: return false
+            svc.triggerFromExternal(playGlow)
+            return true
+        }
+    }
+}
