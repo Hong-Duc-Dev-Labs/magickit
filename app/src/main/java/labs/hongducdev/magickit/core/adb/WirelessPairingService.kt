@@ -32,6 +32,8 @@ class WirelessPairingService : Service() {
     private var mdns: AdbMdns? = null
     private var discoveredHost: String = "127.0.0.1"
     private var discoveredPort: Int = -1
+    private var lastNotifiedHost: String? = null
+    private var lastNotifiedPort: Int = -1
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,12 +42,14 @@ class WirelessPairingService : Service() {
 
         when (intent?.action) {
             ACTION_STOP -> {
+                cancelPairingInputNotification()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
 
             ACTION_SUBMIT_CODE -> {
+                cancelPairingInputNotification()
                 val results = RemoteInput.getResultsFromIntent(intent)
                 val code = results?.getCharSequence(KEY_PAIRING_CODE)?.toString()?.trim().orEmpty()
                 val host = intent.getStringExtra(EXTRA_HOST) ?: discoveredHost
@@ -65,6 +69,9 @@ class WirelessPairingService : Service() {
             }
 
             else -> {
+                lastNotifiedHost = null
+                lastNotifiedPort = -1
+                cancelPairingInputNotification()
                 startForegroundCompat(buildSearchingNotification())
                 startMdnsDiscovery()
                 return START_NOT_STICKY
@@ -92,13 +99,18 @@ class WirelessPairingService : Service() {
         ) { hostAddress, port ->
             if (port > 0) {
                 // Prefer IPv4 or loopback 127.0.0.1 for reliable local TLS pairing on Android 14-17
-                discoveredHost = if (hostAddress is Inet4Address) {
+                val resolvedHost = if (hostAddress is Inet4Address) {
                     hostAddress.hostAddress ?: "127.0.0.1"
                 } else {
                     "127.0.0.1"
                 }
+                discoveredHost = resolvedHost
                 discoveredPort = port
-                notifyReadyForCode(discoveredHost, port)
+                if (lastNotifiedHost != resolvedHost || lastNotifiedPort != port) {
+                    lastNotifiedHost = resolvedHost
+                    lastNotifiedPort = port
+                    notifyReadyForCode(resolvedHost, port)
+                }
             }
         }.also { it.start() }
     }
@@ -175,13 +187,18 @@ class WirelessPairingService : Service() {
         )
     }
 
+    private fun stopPendingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        1,
+        Intent(this, WirelessPairingService::class.java).setAction(ACTION_STOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun cancelPairingInputNotification() {
+        getSystemService(NotificationManager::class.java).cancel(PAIRING_INPUT_NOTIFICATION_ID)
+    }
+
     private fun buildSearchingNotification(): Notification {
-        val stopIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, WirelessPairingService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
             .setColor(0xFF4F8CFF.toInt())
@@ -197,7 +214,7 @@ class WirelessPairingService : Service() {
                     putCharSequence("android.shortCriticalText", "ADB Pair")
                 },
             )
-            .addAction(0, "Hủy", stopIntent)
+            .addAction(0, "Hủy", stopPendingIntent())
             .build()
     }
 
@@ -218,18 +235,24 @@ class WirelessPairingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
 
-        val action = NotificationCompat.Action.Builder(
+        val replyAction = NotificationCompat.Action.Builder(
             android.R.drawable.ic_menu_send,
             "Nhập mã ghép nối",
             replyPendingIntent,
-        ).addRemoteInput(remoteInput).build()
+        )
+            .addRemoteInput(remoteInput)
+            .setShowsUserInterface(false)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .build()
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        // Keep live status in Magic Capsule / promoted ongoing pill without stealing heads-up alert.
+        val capsuleNotification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
             .setColor(0xFF4F8CFF.toInt())
             .setContentTitle("Đã tìm thấy cổng ghép nối ($port)")
-            .setContentText("Chạm 'Nhập mã ghép nối' và điền 6 chữ số")
+            .setContentText("Mở thông báo MagicKit để nhập mã 6 chữ số")
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addExtras(
@@ -238,10 +261,27 @@ class WirelessPairingService : Service() {
                     putCharSequence("android.shortCriticalText", "Nhập mã")
                 },
             )
-            .addAction(action)
+            .addAction(0, "Hủy", stopPendingIntent())
             .build()
 
-        getSystemService(NotificationManager::class.java).notify(FOREGROUND_NOTIFICATION_ID, notification)
+        // Post a separate standard notification (not promoted/ongoing) so MagicOS renders the RemoteInput action.
+        val inputNotification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(dev.bluehouse.bada.service.R.drawable.ic_stat_magickit)
+            .setColor(0xFF4F8CFF.toInt())
+            .setContentTitle("Nhập mã ghép nối ($port)")
+            .setContentText("Chạm 'Nhập mã ghép nối' và điền 6 chữ số")
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(false)
+            .addAction(replyAction)
+            .addAction(0, "Hủy", stopPendingIntent())
+            .build()
+
+        val mgr = getSystemService(NotificationManager::class.java)
+        mgr.notify(FOREGROUND_NOTIFICATION_ID, capsuleNotification)
+        mgr.cancel(PAIRING_INPUT_NOTIFICATION_ID)
+        mgr.notify(PAIRING_INPUT_NOTIFICATION_ID, inputNotification)
     }
 
     private fun updateForegroundStatus(message: String) {
@@ -298,6 +338,7 @@ class WirelessPairingService : Service() {
     }
 
     override fun onDestroy() {
+        cancelPairingInputNotification()
         mdns?.stop()
         mdns = null
         scope.cancel()
@@ -308,6 +349,7 @@ class WirelessPairingService : Service() {
         private const val CHANNEL_ID = "magickit_wireless_pairing"
         private const val FOREGROUND_NOTIFICATION_ID = 4101
         private const val RESULT_NOTIFICATION_ID = 4102
+        private const val PAIRING_INPUT_NOTIFICATION_ID = 4103
         private const val ACTION_STOP = "labs.hongducdev.magickit.ACTION_STOP_PAIRING"
         private const val ACTION_SUBMIT_CODE = "labs.hongducdev.magickit.ACTION_SUBMIT_CODE"
         private const val KEY_PAIRING_CODE = "pairing_code"
