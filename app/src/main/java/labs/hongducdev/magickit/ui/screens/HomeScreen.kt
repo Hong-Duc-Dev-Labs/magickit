@@ -66,7 +66,7 @@ fun HomeScreen(
     var showPairingDialog by rememberSaveable { mutableStateOf(false) }
     var showRestoreConfirm by rememberSaveable { mutableStateOf(false) }
 
-    val isAdbConnected = uiState.adbState is AdbConnectionState.Connected
+    val isAdbConnected = uiState.isAdbConnected
     val adbSummary = when (val st = uiState.adbState) {
         is AdbConnectionState.Connected -> "Đã kết nối (${st.endpoint})"
         AdbConnectionState.Connecting -> "Đang kết nối Wireless ADB..."
@@ -163,15 +163,18 @@ fun HomeScreen(
                     title = "Tắt YOYO AI Agent",
                     description = "Đóng băng com.hihonor.magicvoice (không xóa, bật lại bất cứ lúc nào)",
                     icon = Icons.Rounded.SmartToy,
+                    // Shows the real system state even without Wireless ADB; changing it runs `pm`.
                     isEnabled = uiState.systemState.isLoaded && !uiState.systemState.yoyoEnabled,
-                    isToggleEnabled = isAdbConnected && !uiState.isBusy,
+                    isToggleEnabled = !uiState.isBusy,
                     hasMoreSettings = false,
-                    onToggle = onToggleYoyoDisabled,
-                    onClick = {
-                        if (isAdbConnected) onToggleYoyoDisabled(uiState.systemState.yoyoEnabled)
-                        else showPairingDialog = true
+                    onToggle = { disable ->
+                        if (uiState.yoyoToggleNeedsAdb) showPairingDialog = true
+                        else onToggleYoyoDisabled(disable)
                     },
-                    onDisabledToggleClick = { showPairingDialog = true },
+                    onClick = {
+                        if (uiState.yoyoToggleNeedsAdb) showPairingDialog = true
+                        else onToggleYoyoDisabled(uiState.systemState.yoyoEnabled)
+                    },
                 )
 
                 FeatureCard(
@@ -179,14 +182,17 @@ fun HomeScreen(
                     description = "Đổi trợ lý sang Google, bật đọc/chụp màn hình và tắt giữ đáy của YOYO",
                     icon = Icons.Rounded.AutoAwesome,
                     isEnabled = uiState.systemState.isGoogleModeActive,
-                    isToggleEnabled = isAdbConnected && !uiState.isBusy,
+                    isToggleEnabled = !uiState.isBusy,
                     hasMoreSettings = false,
-                    onToggle = onToggleGoogleMode,
-                    onClick = {
-                        if (isAdbConnected) onToggleGoogleMode(!uiState.systemState.isGoogleModeActive)
-                        else showPairingDialog = true
+                    onToggle = { enable ->
+                        if (uiState.googleToggleNeedsAdb(enable)) showPairingDialog = true
+                        else onToggleGoogleMode(enable)
                     },
-                    onDisabledToggleClick = { showPairingDialog = true },
+                    onClick = {
+                        val enable = !uiState.systemState.isGoogleModeActive
+                        if (uiState.googleToggleNeedsAdb(enable)) showPairingDialog = true
+                        else onToggleGoogleMode(enable)
+                    },
                 )
 
                 FeatureCard(
@@ -243,7 +249,7 @@ fun HomeScreen(
                     title = "Khôi phục mặc định Honor",
                     description = "Bật lại YOYO và trả toàn bộ cài đặt trợ lý về nguyên bản",
                     icon = Icons.Rounded.RestartAlt,
-                    onClick = { showRestoreConfirm = true },
+                    onClick = { if (isAdbConnected) showRestoreConfirm = true else showPairingDialog = true },
                 )
             }
         }

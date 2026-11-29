@@ -42,7 +42,22 @@ data class MagicKitUiState(
     val okGoogleStatus: String = "",
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
-)
+    val canWriteSecureSettings: Boolean = false,
+) {
+    val isAdbConnected: Boolean
+        get() = adbState is AdbConnectionState.Connected
+
+    /** Disabling/enabling YOYO always runs `pm` over Wireless ADB. */
+    val yoyoToggleNeedsAdb: Boolean
+        get() = !isAdbConnected
+
+    /**
+     * Google mode can be switched ON without ADB when WRITE_SECURE_SETTINGS is already granted and
+     * YOYO is already disabled; switching it OFF re-enables YOYO (`pm`) and always needs ADB.
+     */
+    fun googleToggleNeedsAdb(enable: Boolean): Boolean =
+        !isAdbConnected && !(enable && canWriteSecureSettings && !systemState.yoyoEnabled)
+}
 
 class MagicKitViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -52,7 +67,9 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     private val trigger = CircleToSearchTrigger(appContext, adb)
     private val prefs = MagicKitPreferences(appContext)
 
-    private val systemState = MutableStateFlow(HonorSystemState())
+    private val systemState = MutableStateFlow(HonorAssistantController.readStateLocal(appContext))
+    private val canWriteSecureSettings =
+        MutableStateFlow(HonorAssistantController.canWriteSecureSettings(appContext))
     private val hasOverlayPermission = MutableStateFlow(Settings.canDrawOverlays(appContext))
     private val hasAudioPermission = MutableStateFlow(OkGoogleVoiceService.hasAudioPermission(appContext))
     private val isBusy = MutableStateFlow(false)
@@ -71,8 +88,8 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
         ) { overlayPerm, navRunning, audioPerm, okGoogleRunning, okGoogleStatus ->
             ServicePermissionsState(overlayPerm, navRunning, audioPerm, okGoogleRunning, okGoogleStatus)
         },
-        combine(isBusy, statusMessage) { busy, msg -> busy to msg },
-    ) { adbSt, sysSt, set, svc, (busy, msg) ->
+        combine(isBusy, statusMessage, canWriteSecureSettings) { busy, msg, wss -> Triple(busy, msg, wss) },
+    ) { adbSt, sysSt, set, svc, (busy, msg, wss) ->
         HapticUtil.isAppHapticsEnabled.value = set.hapticsEnabled
         HapticUtil.hapticMode.value = set.hapticMode
         MagicKitUiState(
@@ -87,6 +104,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
             okGoogleStatus = svc.okGoogleStatus,
             isBusy = busy,
             statusMessage = msg,
+            canWriteSecureSettings = wss,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -107,6 +125,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshOverlayPermission() {
+        refreshLocalSystemState()
         val granted = Settings.canDrawOverlays(appContext)
         hasOverlayPermission.value = granted
         hasAudioPermission.value = OkGoogleVoiceService.hasAudioPermission(appContext)
@@ -182,6 +201,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun autoConnectAndRefresh() {
+        refreshLocalSystemState()
         runBusy {
             val conn = adb.autoConnect()
             if (conn.isSuccess) {
@@ -190,10 +210,18 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Reads YOYO/assistant state from inside the app; works without Wireless ADB. */
+    private fun refreshLocalSystemState() {
+        systemState.value = HonorAssistantController.readStateLocal(appContext)
+        canWriteSecureSettings.value = HonorAssistantController.canWriteSecureSettings(appContext)
+    }
+
     private suspend fun refreshSystemStateInternal() {
-        val res = controller.readState()
-        res.onSuccess { systemState.value = it }
-            .onFailure { statusMessage.value = it.message }
+        refreshLocalSystemState()
+        // Fall back to ADB only when the app could not read the assistant setting itself.
+        if (systemState.value.rawVoiceInteractionService.isBlank() && adb.state.value is AdbConnectionState.Connected) {
+            controller.readState().onSuccess { systemState.value = it }
+        }
     }
 
     fun setYoyoDisabled(disableYoyo: Boolean) {
@@ -214,6 +242,16 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
 
     fun setGoogleMode(enabled: Boolean) {
         runBusy {
+            if (enabled && !uiState.value.isAdbConnected) {
+                val local = HonorAssistantController.enableGoogleModeLocal(appContext)
+                refreshSystemStateInternal()
+                statusMessage.value = if (local.isSuccess) {
+                    "Đã chuyển trợ lý sang Google (không cần Wireless ADB)"
+                } else {
+                    local.exceptionOrNull()?.message ?: "Cần kết nối Wireless ADB trước"
+                }
+                return@runBusy
+            }
             val res = controller.setGoogleMode(enabled)
             if (res.isSuccess) {
                 refreshSystemStateInternal()
@@ -320,11 +358,12 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     fun restoreHonorDefaults() {
         runBusy {
             val res = controller.restoreHonorDefaults()
-            prefs.setNavHoldEnabled(false)
-            prefs.setOkGoogleEnabled(false)
-            NavBarOverlayService.stop(appContext)
-            OkGoogleVoiceService.stop(appContext)
             if (res.isSuccess) {
+                // Only drop MagicKit's own features once the system really is back on YOYO.
+                prefs.setNavHoldEnabled(false)
+                prefs.setOkGoogleEnabled(false)
+                NavBarOverlayService.stop(appContext)
+                OkGoogleVoiceService.stop(appContext)
                 refreshSystemStateInternal()
                 statusMessage.value = "Đã khôi phục toàn bộ mặc định Honor (YOYO đã bật lại)"
             } else {

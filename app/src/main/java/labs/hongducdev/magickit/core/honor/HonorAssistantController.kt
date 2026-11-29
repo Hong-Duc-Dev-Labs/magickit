@@ -1,5 +1,9 @@
 package labs.hongducdev.magickit.core.honor
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.Settings
 import labs.hongducdev.magickit.core.adb.AdbShellResult
 import labs.hongducdev.magickit.core.adb.ShellExecutor
 
@@ -86,6 +90,68 @@ class HonorAssistantController(
     }
 
     companion object {
+        private val GOOGLE_MODE_SECURE_SETTINGS = listOf(
+            "voice_interaction_service" to GOOGLE_VIS,
+            "assistant" to GOOGLE_VIS,
+            "assist_screenshot_enabled" to "1",
+            "assist_structure_enabled" to "1",
+            "search_all_entrypoints_enabled" to "1",
+            "contextual_search_package" to GOOGLE_PACKAGE,
+            "hw_long_home_voice_assistant" to "0",
+        )
+
+        /**
+         * Reads the same state as [readState] from inside the app (PackageManager + Settings),
+         * so the switches reflect the real system state without Wireless ADB.
+         */
+        fun readStateLocal(context: Context): HonorSystemState {
+            val pm = context.packageManager
+            val resolver = context.contentResolver
+            fun secure(key: String): String =
+                runCatching { Settings.Secure.getString(resolver, key) }.getOrNull().orEmpty()
+
+            val yoyoDisabled = runCatching {
+                pm.getApplicationEnabledSetting(YOYO_PACKAGE) in setOf(
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED,
+                )
+            }.getOrDefault(false)
+            val googleInstalled = runCatching {
+                pm.getApplicationInfo(GOOGLE_PACKAGE, 0)
+                true
+            }.getOrDefault(false)
+
+            return parseStateOutput(
+                listOf(
+                    "YOYO_DISABLED=${if (yoyoDisabled) 1 else 0}",
+                    "GOOGLE_INSTALLED=${if (googleInstalled) 1 else 0}",
+                    "VIS=${secure("voice_interaction_service")}",
+                    "SCREENSHOT=${secure("assist_screenshot_enabled")}",
+                    "STRUCTURE=${secure("assist_structure_enabled")}",
+                    "NAV_HOLD=${secure("hw_long_home_voice_assistant")}",
+                ).joinToString("\n"),
+            )
+        }
+
+        fun canWriteSecureSettings(context: Context): Boolean =
+            context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+                PackageManager.PERMISSION_GRANTED
+
+        /**
+         * Turns Google mode on without Wireless ADB. Only possible once WRITE_SECURE_SETTINGS was
+         * granted (first Google-mode switch over ADB) and YOYO is already disabled; otherwise YOYO
+         * reverts the assistant and disabling it needs `pm` over ADB.
+         */
+        fun enableGoogleModeLocal(context: Context): Result<Unit> = runCatching {
+            check(canWriteSecureSettings(context)) { "Chưa có quyền WRITE_SECURE_SETTINGS" }
+            check(!readStateLocal(context).yoyoEnabled) { "YOYO đang bật — cần Wireless ADB để tắt YOYO" }
+            val resolver = context.contentResolver
+            GOOGLE_MODE_SECURE_SETTINGS.forEach { (key, value) ->
+                Settings.Secure.putString(resolver, key, value)
+            }
+        }
+
         const val APP_PACKAGE = "labs.hongducdev.magickit"
         const val YOYO_PACKAGE = "com.hihonor.magicvoice"
         const val YOYO_VIS = "com.hihonor.magicvoice/com.hihonor.magicvoice.voiceui.service.MagicVoiceInteractionService"
