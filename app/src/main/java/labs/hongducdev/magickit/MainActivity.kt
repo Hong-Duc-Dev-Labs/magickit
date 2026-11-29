@@ -63,12 +63,6 @@ class MainActivity : ComponentActivity() {
         viewModel.startNotificationPairing()
     }
 
-    private val audioPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        viewModel.setOkGoogleEnabled(granted)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -190,11 +184,11 @@ class MainActivity : ComponentActivity() {
                                     onToggleYoyoDisabled = viewModel::setYoyoDisabled,
                                     onToggleGoogleMode = viewModel::setGoogleMode,
                                     onToggleNavHold = viewModel::setNavHoldEnabled,
-                                    onToggleOkGoogle = ::handleToggleOkGoogle,
-                                    onOpenVoiceMatchSettings = viewModel::openVoiceMatchSettings,
                                     onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
                                     onTestCircleToSearch = viewModel::testCircleToSearch,
-                                    onTriggerOkGoogleNow = viewModel::triggerOkGoogleNow,
+                                    onToggleAssistantShortcut = viewModel::setAssistantShortcutVisible,
+                                    onToggleAssistantPowerButton = viewModel::toggleAssistantPowerButton,
+                                    onOpenGoogleAssistantNow = viewModel::openGoogleAssistantNow,
                                     onRestoreHonorDefaults = viewModel::restoreHonorDefaults,
                                     onClearMessage = viewModel::clearMessage,
                                     contentPadding = padding,
@@ -321,18 +315,6 @@ class MainActivity : ComponentActivity() {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             viewModel.startNotificationPairing()
-        }
-    }
-
-    private fun handleToggleOkGoogle(enabled: Boolean) {
-        if (!enabled) {
-            viewModel.setOkGoogleEnabled(false)
-            return
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            viewModel.setOkGoogleEnabled(true)
-        } else {
-            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 }

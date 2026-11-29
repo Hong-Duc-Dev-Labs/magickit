@@ -17,18 +17,16 @@ data class AppPermissionSnapshot(
     val hasOverlayPermission: Boolean = false,
     val hasNotificationPermission: Boolean = false,
     val isIgnoringBatteryOptimizations: Boolean = false,
-    val hasAudioPermission: Boolean = false,
     val hasQuickSharePermissions: Boolean = false,
     val canInstallPackages: Boolean = false,
     val isHonorOrHuaweiDevice: Boolean = false,
 ) {
     fun readinessSummary(magicOsLaunchConfirmed: Boolean): PermissionReadinessSummary {
         var granted = 0
-        var total = 6
+        var total = 5
         if (hasOverlayPermission) granted++
         if (hasNotificationPermission) granted++
         if (isIgnoringBatteryOptimizations) granted++
-        if (hasAudioPermission) granted++
         if (hasQuickSharePermissions) granted++
         if (canInstallPackages) granted++
 
@@ -61,7 +59,6 @@ object PermissionAndPowerHelper {
             hasOverlayPermission = Settings.canDrawOverlays(context),
             hasNotificationPermission = hasNotificationPermission(context),
             isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
-            hasAudioPermission = hasAudioPermission(context),
             hasQuickSharePermissions = QuickSharePermissions.missingPermissions(context).isEmpty(),
             canInstallPackages = ApkInstaller.canInstallPackages(context),
             isHonorOrHuaweiDevice = isHonorOrHuaweiDevice(),
@@ -74,12 +71,6 @@ object PermissionAndPowerHelper {
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
     }
-
-    fun hasAudioPermission(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false

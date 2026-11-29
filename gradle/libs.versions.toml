@@ -11,7 +11,6 @@ datastore = "1.1.2"
 libadb = "3.1.1"
 conscrypt = "2.5.3"
 hiddenapibypass = "6.1"
-vosk = "0.3.75"
 jna = "5.16.0"
 junit = "4.13.2"
 protobuf = "4.28.3"
@@ -40,7 +39,6 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 libadb-android = { group = "com.github.MuntashirAkon", name = "libadb-android", version.ref = "libadb" }
 conscrypt-android = { group = "org.conscrypt", name = "conscrypt-android", version.ref = "conscrypt" }
 hiddenapibypass = { group = "org.lsposed.hiddenapibypass", name = "hiddenapibypass", version.ref = "hiddenapibypass" }
-vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "vosk" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 

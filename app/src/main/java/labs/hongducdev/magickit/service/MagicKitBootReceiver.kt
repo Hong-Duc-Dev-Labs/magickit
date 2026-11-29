@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import labs.hongducdev.magickit.data.MagicKitPreferences
 
 /**
- * Restores enabled MagicKit services (NavBarOverlayService and OkGoogleVoiceService)
+ * Restores the enabled NavBarOverlayService
  * after device reboot or app update (EasyTap BootReceiver pattern).
  */
 class MagicKitBootReceiver : BroadcastReceiver() {
@@ -29,10 +29,6 @@ class MagicKitBootReceiver : BroadcastReceiver() {
                 val settings = MagicKitPreferences(appCtx).settingsFlow.first()
                 if (settings.navHoldEnabled && Settings.canDrawOverlays(appCtx)) {
                     runCatching { NavBarOverlayService.start(appCtx) }
-                }
-                if (settings.okGoogleEnabled && OkGoogleVoiceService.hasAudioPermission(appCtx)) {
-                    // Android 14+ may restrict microphone FGS from BOOT_COMPLETED; ignore if denied
-                    runCatching { OkGoogleVoiceService.start(appCtx) }
                 }
             } finally {
                 pendingResult.finish()

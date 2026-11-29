@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Share
@@ -128,12 +127,6 @@ fun OnboardingScreen(
         }
     }
 
-    val audioLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) {
-        snapshot = PermissionAndPowerHelper.readSnapshot(context)
-    }
-
     val quickShareLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) {
@@ -197,9 +190,6 @@ fun OnboardingScreen(
                         onOpenHonorAppLaunch = {
                             PermissionAndPowerHelper.openHonorAppLaunchSettings(context)
                             onMagicOsLaunchOpened()
-                        },
-                        onAllowAudio = {
-                            audioLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
                         onAllowQuickShare = {
                             val missing = QuickSharePermissions.missingPermissions(context)
@@ -411,7 +401,6 @@ private fun PermissionsStep(
     onAllowNotifications: () -> Unit,
     onAllowBattery: () -> Unit,
     onOpenHonorAppLaunch: () -> Unit,
-    onAllowAudio: () -> Unit,
     onAllowQuickShare: () -> Unit,
     onAllowInstallPackages: () -> Unit,
     onBack: () -> Unit,
@@ -558,22 +547,10 @@ private fun PermissionsStep(
             Spacer(Modifier.height(16.dp))
 
             RoundedCardContainer(
-                title = "Trợ lý giọng nói, Quick Share & Cập nhật",
+                title = "Quick Share & Cập nhật",
                 spacing = 2.dp,
                 cornerRadius = 24.dp,
             ) {
-                OnboardingPermissionCard(
-                    icon = Icons.Rounded.Mic,
-                    title = "Micro (Ok Google offline)",
-                    usage = "Cho phép MagicKit lắng nghe lệnh \"Ok Google / Hey Google\" hoàn toàn offline bằng Vosk.",
-                    done = snapshot.hasAudioPermission,
-                    actionLabel = "Cho phép",
-                    onAction = {
-                        HapticUtil.performVirtualKeyHaptic(view)
-                        onAllowAudio()
-                    },
-                )
-
                 OnboardingPermissionCard(
                     icon = Icons.Rounded.Share,
                     title = "Thiết bị lân cận & Bluetooth",

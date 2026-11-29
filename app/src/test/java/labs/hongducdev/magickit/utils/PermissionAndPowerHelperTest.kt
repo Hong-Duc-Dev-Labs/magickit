@@ -21,27 +21,26 @@ class PermissionAndPowerHelperTest {
             hasOverlayPermission = true,
             hasNotificationPermission = true,
             isIgnoringBatteryOptimizations = true,
-            hasAudioPermission = true,
             hasQuickSharePermissions = true,
             canInstallPackages = true,
             isHonorOrHuaweiDevice = false,
         )
         val nonHonorSummary = allGrantedNonHonor.readinessSummary(magicOsLaunchConfirmed = false)
-        assertEquals(6, nonHonorSummary.completedCount)
-        assertEquals(6, nonHonorSummary.totalCount)
+        assertEquals(5, nonHonorSummary.completedCount)
+        assertEquals(5, nonHonorSummary.totalCount)
         assertTrue(nonHonorSummary.isCoreReady)
         assertTrue(nonHonorSummary.isFullyReady)
 
         val honorUnconfirmed = allGrantedNonHonor.copy(isHonorOrHuaweiDevice = true)
             .readinessSummary(magicOsLaunchConfirmed = false)
-        assertEquals(6, honorUnconfirmed.completedCount)
-        assertEquals(7, honorUnconfirmed.totalCount)
+        assertEquals(5, honorUnconfirmed.completedCount)
+        assertEquals(6, honorUnconfirmed.totalCount)
         assertFalse(honorUnconfirmed.isFullyReady)
 
         val honorConfirmed = allGrantedNonHonor.copy(isHonorOrHuaweiDevice = true)
             .readinessSummary(magicOsLaunchConfirmed = true)
-        assertEquals(7, honorConfirmed.completedCount)
-        assertEquals(7, honorConfirmed.totalCount)
+        assertEquals(6, honorConfirmed.completedCount)
+        assertEquals(6, honorConfirmed.totalCount)
         assertTrue(honorConfirmed.isFullyReady)
     }
 }

@@ -24,8 +24,8 @@ import labs.hongducdev.magickit.core.honor.TriggerMode
 import labs.hongducdev.magickit.core.honor.TriggerResult
 import labs.hongducdev.magickit.data.MagicKitPreferences
 import labs.hongducdev.magickit.data.MagicKitSettings
+import labs.hongducdev.magickit.service.AssistantShortcut
 import labs.hongducdev.magickit.service.NavBarOverlayService
-import labs.hongducdev.magickit.service.OkGoogleVoiceService
 import labs.hongducdev.magickit.utils.AppHapticMode
 import labs.hongducdev.magickit.utils.HapticUtil
 import labs.hongducdev.magickit.utils.PermissionAndPowerHelper
@@ -37,9 +37,10 @@ data class MagicKitUiState(
     val settingsLoaded: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val isNavOverlayRunning: Boolean = false,
-    val hasAudioPermission: Boolean = false,
-    val isOkGoogleRunning: Boolean = false,
-    val okGoogleStatus: String = "",
+    /** "Trợ lý Google" launcher entry is enabled (visible to launchers and shortcut pickers). */
+    val assistantShortcutVisible: Boolean = true,
+    /** MagicOS double-press power currently opens the "Trợ lý Google" entry. */
+    val assistantOnPowerDoubleClick: Boolean = false,
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
     val canWriteSecureSettings: Boolean = false,
@@ -71,7 +72,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     private val canWriteSecureSettings =
         MutableStateFlow(HonorAssistantController.canWriteSecureSettings(appContext))
     private val hasOverlayPermission = MutableStateFlow(Settings.canDrawOverlays(appContext))
-    private val hasAudioPermission = MutableStateFlow(OkGoogleVoiceService.hasAudioPermission(appContext))
+    private val assistantShortcut = MutableStateFlow(readAssistantShortcutState())
     private val isBusy = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
 
@@ -82,11 +83,9 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
         combine(
             hasOverlayPermission,
             NavBarOverlayService.isRunning,
-            hasAudioPermission,
-            OkGoogleVoiceService.isRunning,
-            OkGoogleVoiceService.statusText,
-        ) { overlayPerm, navRunning, audioPerm, okGoogleRunning, okGoogleStatus ->
-            ServicePermissionsState(overlayPerm, navRunning, audioPerm, okGoogleRunning, okGoogleStatus)
+            assistantShortcut,
+        ) { overlayPerm, navRunning, shortcut ->
+            ServicePermissionsState(overlayPerm, navRunning, shortcut)
         },
         combine(isBusy, statusMessage, canWriteSecureSettings) { busy, msg, wss -> Triple(busy, msg, wss) },
     ) { adbSt, sysSt, set, svc, (busy, msg, wss) ->
@@ -99,9 +98,8 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
             settingsLoaded = true,
             hasOverlayPermission = svc.hasOverlayPermission,
             isNavOverlayRunning = svc.isNavOverlayRunning,
-            hasAudioPermission = svc.hasAudioPermission,
-            isOkGoogleRunning = svc.isOkGoogleRunning,
-            okGoogleStatus = svc.okGoogleStatus,
+            assistantShortcutVisible = svc.assistantShortcut.visible,
+            assistantOnPowerDoubleClick = svc.assistantShortcut.onPowerDoubleClick,
             isBusy = busy,
             statusMessage = msg,
             canWriteSecureSettings = wss,
@@ -115,9 +113,14 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
     private data class ServicePermissionsState(
         val hasOverlayPermission: Boolean,
         val isNavOverlayRunning: Boolean,
-        val hasAudioPermission: Boolean,
-        val isOkGoogleRunning: Boolean,
-        val okGoogleStatus: String,
+        val assistantShortcut: AssistantShortcutState,
+    )
+
+    private data class AssistantShortcutState(val visible: Boolean, val onPowerDoubleClick: Boolean)
+
+    private fun readAssistantShortcutState() = AssistantShortcutState(
+        visible = AssistantShortcut.isVisible(appContext),
+        onPowerDoubleClick = AssistantShortcut.isAssignedToPowerDoubleClick(appContext),
     )
 
     init {
@@ -128,7 +131,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
         refreshLocalSystemState()
         val granted = Settings.canDrawOverlays(appContext)
         hasOverlayPermission.value = granted
-        hasAudioPermission.value = OkGoogleVoiceService.hasAudioPermission(appContext)
+        assistantShortcut.value = readAssistantShortcutState()
         if (granted && !NavBarOverlayService.isRunning.value) {
             viewModelScope.launch {
                 val settings = prefs.settingsFlow.first()
@@ -285,26 +288,7 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setOkGoogleEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            prefs.setOkGoogleEnabled(enabled)
-            if (enabled) {
-                if (OkGoogleVoiceService.hasAudioPermission(appContext)) {
-                    hasAudioPermission.value = true
-                    OkGoogleVoiceService.start(appContext)
-                    statusMessage.value = "Đã bật lắng nghe \"Ok Google / Hey Google\" offline (Vosk)"
-                } else {
-                    hasAudioPermission.value = false
-                    statusMessage.value = "Hãy cấp quyền Micro để MagicKit lắng nghe \"Ok Google\""
-                }
-            } else {
-                OkGoogleVoiceService.stop(appContext)
-                statusMessage.value = "Đã tắt lắng nghe \"Ok Google\""
-            }
-        }
-    }
-
-    fun triggerOkGoogleNow() {
+    fun openGoogleAssistantNow() {
         viewModelScope.launch {
             isBusy.value = true
             val res = trigger.triggerVoiceAssistant()
@@ -316,28 +300,69 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openVoiceMatchSettings() {
-        val candidates = listOf(
-            Intent("com.google.android.googlequicksearchbox.action.ASSISTANT_SETTINGS").apply {
-                setPackage(HonorAssistantController.GOOGLE_PACKAGE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent(Settings.ACTION_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
-        val opened = candidates.any { intent ->
-            runCatching {
-                appContext.startActivity(intent)
+    fun setAssistantShortcutVisible(visible: Boolean) {
+        AssistantShortcut.setVisible(appContext, visible)
+        val state = readAssistantShortcutState()
+        assistantShortcut.value = state
+        statusMessage.value = when {
+            visible -> "Đã hiện \"Trợ lý Google\" trong danh sách ứng dụng"
+            state.onPowerDoubleClick ->
+                "Đã ẩn \"Trợ lý Google\" — nhấn đúp nút nguồn sẽ không mở được trợ lý cho tới khi hiện lại"
+            else -> "Đã ẩn \"Trợ lý Google\" khỏi danh sách ứng dụng"
+        }
+    }
+
+    /**
+     * Toggles the MagicOS double-press power binding to the "Trợ lý Google" entry. The MagicOS
+     * shortcut pages are signature-protected, so with WRITE_SECURE_SETTINGS the binding is written
+     * directly (saving the user's previous choice first); without it the user is sent to Settings.
+     */
+    fun toggleAssistantPowerButton() {
+        if (!HonorAssistantController.canWriteSecureSettings(appContext)) {
+            val opened = runCatching {
+                appContext.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
             }.getOrDefault(false)
+            statusMessage.value = if (opened) {
+                "Vào Tính năng Trợ năng → Lối tắt & cử chỉ → Nhấn đúp nút nguồn → " +
+                    "Mở một ứng dụng cụ thể → Trợ lý Google"
+            } else {
+                "Không mở được Cài đặt"
+            }
+            return
         }
-        if (!opened) {
-            statusMessage.value = "Không mở được cài đặt Voice Match"
+        viewModelScope.launch {
+            if (AssistantShortcut.isAssignedToPowerDoubleClick(appContext)) {
+                statusMessage.value = if (unassignAssistantFromPowerButton()) {
+                    "Đã bỏ gán — nhấn đúp nút nguồn trở về thiết lập trước đó"
+                } else {
+                    "Không ghi được cài đặt nút nguồn"
+                }
+                return@launch
+            }
+            if (!AssistantShortcut.isVisible(appContext)) {
+                AssistantShortcut.setVisible(appContext, true)
+            }
+            prefs.savePreviousPowerBinding(AssistantShortcut.readPowerBinding(appContext))
+            val ok = AssistantShortcut.assignToPowerDoubleClick(appContext)
+            assistantShortcut.value = readAssistantShortcutState()
+            statusMessage.value = if (ok && assistantShortcut.value.onPowerDoubleClick) {
+                "Đã gán: nhấn đúp nút nguồn để gọi Google Assistant (chạm lại để bỏ gán)"
+            } else {
+                prefs.clearPreviousPowerBinding()
+                "Không ghi được cài đặt nút nguồn — hãy chọn thủ công trong Lối tắt & cử chỉ"
+            }
         }
+    }
+
+    /** Puts back the double-press power binding saved before assigning; no-op when not assigned. */
+    private suspend fun unassignAssistantFromPowerButton(): Boolean {
+        if (!AssistantShortcut.isAssignedToPowerDoubleClick(appContext)) return true
+        val restore = AssistantShortcut.bindingToRestore(prefs.previousPowerBinding())
+        val ok = AssistantShortcut.writePowerBinding(appContext, restore)
+        if (ok) prefs.clearPreviousPowerBinding()
+        assistantShortcut.value = readAssistantShortcutState()
+        return ok
     }
 
     fun testCircleToSearch() {
@@ -361,9 +386,8 @@ class MagicKitViewModel(application: Application) : AndroidViewModel(application
             if (res.isSuccess) {
                 // Only drop MagicKit's own features once the system really is back on YOYO.
                 prefs.setNavHoldEnabled(false)
-                prefs.setOkGoogleEnabled(false)
                 NavBarOverlayService.stop(appContext)
-                OkGoogleVoiceService.stop(appContext)
+                unassignAssistantFromPowerButton()
                 refreshSystemStateInternal()
                 statusMessage.value = "Đã khôi phục toàn bộ mặc định Honor (YOYO đã bật lại)"
             } else {

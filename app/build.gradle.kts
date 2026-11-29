@@ -100,7 +100,6 @@ dependencies {
     implementation(libs.libadb.android)
     implementation(libs.conscrypt.android)
     implementation(libs.hiddenapibypass)
-    implementation(libs.vosk.android)
     implementation("net.java.dev.jna:jna:5.16.0@aar")
 
     testImplementation(libs.junit)

@@ -132,12 +132,12 @@ class CircleToSearchTrigger(
         warmUpGoogleApp(context)
         val bridgeOk = withContext(Dispatchers.Main) { AssistTriggerActivity.launch(context) }
         if (bridgeOk) {
-            return@withContext TriggerResult.Success("Ok Google")
+            return@withContext TriggerResult.Success("Google Assistant")
         }
 
         val res = shell.exec("input keyevent 219")
         if (res.isSuccess && !res.output.contains("Error", ignoreCase = true)) {
-            TriggerResult.Success("Ok Google (ADB)")
+            TriggerResult.Success("Google Assistant (ADB)")
         } else {
             TriggerResult.Failure("Không mở được Google Assistant — kiểm tra Google App đã cài chưa")
         }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Mic
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,6 +40,7 @@ import labs.hongducdev.magickit.ui.components.PullTitleHeader
 import labs.hongducdev.magickit.ui.components.WirelessPairingDialog
 import labs.hongducdev.magickit.ui.components.rememberPullTitleHeaderState
 import labs.hongducdev.magickit.ui.core.cards.FeatureCard
+import labs.hongducdev.magickit.ui.core.cards.IconToggleItem
 import labs.hongducdev.magickit.ui.core.cards.SettingsItem
 import labs.hongducdev.magickit.ui.core.containers.RoundedCardContainer
 
@@ -51,11 +54,11 @@ fun HomeScreen(
     onToggleYoyoDisabled: (Boolean) -> Unit,
     onToggleGoogleMode: (Boolean) -> Unit,
     onToggleNavHold: (Boolean) -> Unit,
-    onToggleOkGoogle: (Boolean) -> Unit,
-    onOpenVoiceMatchSettings: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onTestCircleToSearch: () -> Unit,
-    onTriggerOkGoogleNow: () -> Unit,
+    onToggleAssistantShortcut: (Boolean) -> Unit,
+    onToggleAssistantPowerButton: () -> Unit,
+    onOpenGoogleAssistantNow: () -> Unit,
     onRestoreHonorDefaults: () -> Unit,
     onClearMessage: () -> Unit,
     modifier: Modifier = Modifier,
@@ -210,23 +213,40 @@ fun HomeScreen(
                     onToggle = onToggleNavHold,
                     onClick = onOpenOverlayPermission,
                 )
+            }
+        }
 
-                FeatureCard(
-                    title = "Gọi rảnh tay Ok Google",
-                    description = if (uiState.isOkGoogleRunning) {
-                        uiState.okGoogleStatus.ifBlank {
-                            "Đang nghe \"Ok Google / Hey Google\" offline — chạm để mở Voice Match"
-                        }
-                    } else if (uiState.hasAudioPermission) {
-                        "Lắng nghe offline (Vosk, không tiếng bíp, hỗ trợ màn hình khóa)"
+        item {
+            RoundedCardContainer(title = "Trợ lý Google") {
+                IconToggleItem(
+                    title = "Hiện shortcut Trợ lý Google",
+                    description = if (uiState.assistantShortcutVisible) {
+                        "Có trong danh sách ứng dụng để gán cho nút nguồn, AI button hoặc launcher"
                     } else {
-                        "Cần quyền Micro để lắng nghe khẩu lệnh \"Ok Google / Hey Google\""
+                        "Đang ẩn khỏi danh sách ứng dụng và màn hình chính"
                     },
+                    icon = Icons.Rounded.Apps,
+                    checked = uiState.assistantShortcutVisible,
+                    onCheckedChange = onToggleAssistantShortcut,
+                )
+                SettingsItem(
+                    title = "Gán cho nhấn đúp nút nguồn",
+                    description = when {
+                        uiState.assistantOnPowerDoubleClick ->
+                            "Đang bật — chạm để bỏ gán và trả nút nguồn về thiết lập trước đó"
+                        uiState.canWriteSecureSettings -> "Chạm để gán ngay, không cần vào Cài đặt"
+                        else -> "Mở Cài đặt → Lối tắt & cử chỉ → Nhấn đúp nút nguồn → " +
+                            "Mở một ứng dụng cụ thể → Trợ lý Google"
+                    },
+                    icon = Icons.Rounded.TouchApp,
+                    valueText = if (uiState.assistantOnPowerDoubleClick) "Đã gán" else null,
+                    onClick = onToggleAssistantPowerButton,
+                )
+                SettingsItem(
+                    title = "Gọi Google Assistant ngay",
+                    description = "Mở thẳng Google Assistant / Gemini ở chế độ nghe giọng nói",
                     icon = Icons.Rounded.Mic,
-                    isEnabled = uiState.isOkGoogleRunning,
-                    hasMoreSettings = true,
-                    onToggle = onToggleOkGoogle,
-                    onClick = onOpenVoiceMatchSettings,
+                    onClick = onOpenGoogleAssistantNow,
                 )
             }
         }
@@ -238,12 +258,6 @@ fun HomeScreen(
                     description = "Chạy hiệu ứng ánh sáng viền và mở ${uiState.settings.triggerMode.label}",
                     icon = Icons.Rounded.Search,
                     onClick = onTestCircleToSearch,
-                )
-                SettingsItem(
-                    title = "Gọi Ok Google ngay",
-                    description = "Mở thẳng Google Assistant / Gemini ở chế độ nghe giọng nói",
-                    icon = Icons.Rounded.Mic,
-                    onClick = onTriggerOkGoogleNow,
                 )
                 SettingsItem(
                     title = "Khôi phục mặc định Honor",
