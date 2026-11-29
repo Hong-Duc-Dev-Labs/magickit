@@ -26,7 +26,7 @@
 
 - **Tắt/bật lại YOYO AI Agent** (`com.hihonor.magicvoice`) an toàn, giữ nguyên dữ liệu và có thể khôi phục mặc định Honor bất cứ lúc nào.
 - **Chuyển trợ lý sang Google & Circle to Search** chỉ với một công tắc.
-- **Giữ thanh điều hướng kiểu YOYO (AGSL Glow):** Lớp phủ vùng chạm đáy tùy chỉnh độ rộng, thời gian nhấn giữ và bảng màu ánh sáng viền, hoạt động bằng quyền lớp phủ thay vì Trợ năng để không bị các ứng dụng ngân hàng chặn.
+- **Giữ thanh điều hướng kiểu YOYO (AGSL Glow):** Lớp phủ vùng chạm đáy tùy chỉnh độ rộng, thời gian nhấn giữ và bảng màu ánh sáng viền, hoạt động bằng quyền lớp phủ thay vì Trợ năng để không bị các ứng dụng ngân hàng chặn. Vùng chạm tự nhường chỗ cho nút ở đáy ứng dụng: khi ứng dụng toàn màn hình ẩn thanh điều hướng (game, video) vùng chạm ngừng nhận chạm, còn chạm nhanh lên vùng này được chuyển cho ứng dụng (chuyển tiếp ngay khi Wireless ADB đã kết nối, nếu không thì lần chạm kế tiếp sẽ tới ứng dụng).
 - Hỗ trợ **Quick Settings Tile** để kích hoạt Circle to Search từ thanh điều khiển nhanh.
 
 ### 🎙️ Gọi rảnh tay Ok Google / Hey Google offline
@@ -59,6 +59,8 @@
    - **Khởi chạy liên kết** *(Secondary launch)*
    - **Chạy ngầm** *(Run in background)*
 3. Để dùng các tính năng tắt YOYO / chuyển trợ lý Google: bật **Tùy chọn nhà phát triển → Gỡ lỗi không dây**, sau đó chọn **Ghép nối Gỡ lỗi không dây** ngay trên màn hình chính của MagicKit.
+   - Cần Gỡ lỗi không dây: tắt/bật YOYO, tắt chế độ Google (bật lại YOYO), lần bật chế độ Google đầu tiên (cấp quyền `WRITE_SECURE_SETTINGS`) và **Khôi phục mặc định Honor**.
+   - Không cần: trạng thái các công tắc luôn được đọc trực tiếp trên máy; bật lại chế độ Google khi YOYO đã tắt và quyền đã được cấp; giữ thanh điều hướng, Circle to Search, Ok Google. Gỡ lỗi không dây chỉ là đường dự phòng cho chụp màn hình Google Lens, phím trợ lý và chuyển tiếp chạm nhanh trên vùng giữ.
 
 ## 🔐 Quyền ứng dụng yêu cầu
 
