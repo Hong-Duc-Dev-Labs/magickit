@@ -12,8 +12,8 @@ android {
         applicationId = "labs.hongducdev.magickit"
         minSdk = 30
         targetSdk = 35
-        versionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 3
-        versionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "0.1.2"
+        versionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 4
+        versionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "0.1.3"
 
         buildConfigField(
             "String",
